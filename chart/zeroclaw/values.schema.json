@@ -429,12 +429,11 @@
           "default": "",
           "description": "Default model identifier. Leave empty for provider default. Examples: anthropic/claude-sonnet-4-20250514, openai/gpt-4o, google/gemini-2.0-flash."
         },
-        "temperature": {
-          "type": "number",
-          "minimum": 0.0,
-          "maximum": 1.0,
-          "default": 0.7,
-          "description": "LLM temperature (0.0 \u2013 1.0)."
+        "schemaVersion": {
+          "type": "integer",
+          "minimum": 0,
+          "default": 3,
+          "description": "Config file schema version stamped into the generated TOML. The running build's loader reads this key; keep it at the schema generation the pinned image speaks."
         },
         "allowPublicBind": {
           "type": "boolean",
@@ -825,32 +824,6 @@
           },
           "additionalProperties": false
         },
-        "identity": {
-          "type": "object",
-          "description": "Agent identity configuration.",
-          "properties": {
-            "format": {
-              "type": "string",
-              "enum": [
-                "openclaw",
-                "aieos"
-              ],
-              "default": "openclaw",
-              "description": "Identity format: 'openclaw' (markdown files) or 'aieos' (JSON)."
-            },
-            "aieosPath": {
-              "type": "string",
-              "default": "",
-              "description": "Path to AIEOS JSON file (relative to workspace)."
-            },
-            "aieosInline": {
-              "type": "string",
-              "default": "",
-              "description": "Inline AIEOS JSON content."
-            }
-          },
-          "additionalProperties": false
-        },
         "observability": {
           "type": "object",
           "description": "Observability and telemetry settings.",
@@ -876,26 +849,26 @@
               "default": "",
               "description": "OpenTelemetry service name."
             },
-            "runtimeTraceMode": {
+            "logPersistence": {
               "type": "string",
               "enum": [
                 "none",
                 "rolling",
                 "full"
               ],
-              "default": "none",
-              "description": "Runtime trace storage mode. Traces contain model output text \u2014 keep disabled on shared hosts."
+              "default": "rolling",
+              "description": "Log persistence mode: none | rolling | full. This is the declared successor of the retired runtime_trace_mode trio; the binary defaulted to rolling all along, which is why the chart default is rolling rather than the old inert none."
             },
-            "runtimeTracePath": {
+            "logPersistencePath": {
               "type": "string",
               "default": "state/runtime-trace.jsonl",
-              "description": "Runtime trace JSONL path (relative to workspace unless absolute)."
+              "description": "Log persistence file path; relative paths resolve under workspace_dir."
             },
-            "runtimeTraceMaxEntries": {
+            "logPersistenceMaxEntries": {
               "type": "integer",
-              "minimum": 1,
+              "minimum": 0,
               "default": 200,
-              "description": "Maximum retained events when runtimeTraceMode is 'rolling'."
+              "description": "Entries retained when logPersistence is rolling."
             }
           },
           "additionalProperties": false
@@ -923,23 +896,35 @@
                   "default": "",
                   "description": "API key for the provider. Ollama does not require one; set to 'ollama' to suppress diagnostics."
                 },
-                "numCtx": {
-                  "type": "integer",
-                  "minimum": 1,
-                  "default": 32768,
-                  "description": "Ollama num_ctx (context window, in tokens). Maps to the num_ctx field in [providers.models.custom.ollama]. Chart default 32768 (above zeroclaw's OLLAMA_DEFAULT_NUM_CTX=8192) so large tool results (e.g. prometheus queries) do not push per-agent session history past the context window and drop the tool-call protocol (canned 'internal tool-call format error' fallback). Lower it only if the serving model's context is smaller than 32k."
-                },
-                "numPredict": {
+                "maxTokens": {
                   "type": "integer",
                   "minimum": 1,
                   "default": 8192,
-                  "description": "Ollama num_predict (max output tokens). Maps to the num_predict field in [providers.models.custom.ollama]. Chart default 8192 so chain-of-thought / reasoning models (e.g. gemma4:26b-32k) can finish thinking before producing content; a smaller num_predict exhausts the budget on reasoning and yields finish_reason:length with empty or degenerate (repeated) replies."
+                  "description": "Max output tokens for this slot (CustomModelProviderConfig.max_tokens). The num_predict pair belongs to the builtin OllamaModelProviderConfig only; stamping it into a custom alias was inert."
                 },
                 "contextWindow": {
                   "type": "integer",
                   "minimum": 1,
                   "default": 32768,
                   "description": "zeroclaw framework context_window (in tokens) for this provider profile. Maps to the context_window field in [providers.models.custom.ollama] and is used by zeroclaw for its own token accounting / prompt truncation. Must match numCtx (the Ollama num_ctx VRAM allocation): if larger than num_ctx, zeroclaw overestimates the available window and truncation happens mid-generation. When unset, zeroclaw falls back to 32000 and emits a 'no context_window set' diagnostics warning."
+                },
+                "nativeTools": {
+                  "type": [
+                    "boolean",
+                    "null"
+                  ],
+                  "description": "Native tool-calling transport for this slot. Declare it explicitly on any slot a fallback chain may traverse: an unset key means text protocol, and a chained leg must not have its transport decided by a default. No chart default is emitted, so hasKey governs the emission."
+                },
+                "timeoutSecs": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "description": "Request timeout in seconds for this slot. An omitted timeout_secs is unbounded at the binary, so any chained alias must state one."
+                },
+                "temperature": {
+                  "type": "number",
+                  "minimum": 0.0,
+                  "maximum": 1.0,
+                  "description": "Sampling temperature for this slot. Temperature lives on the provider slot, not at the config root."
                 }
               },
               "additionalProperties": false
@@ -1137,10 +1122,13 @@
                   "default": false,
                   "description": "Enable Discord channel."
                 },
-                "guildId": {
-                  "type": "string",
-                  "default": "",
-                  "description": "Discord guild (server) ID."
+                "guildIds": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "default": [],
+                  "description": "Guild (server) IDs to restrict the bot to. Empty means every guild the bot is invited to. Plural on DiscordConfig: the singular guild_id the chart used to emit was never in the schema, so a guild-scoped binding gated nothing."
                 },
                 "allowedUsers": {
                   "type": "array",
@@ -1494,6 +1482,27 @@
               "type": "string"
             },
             "description": "Rendered as [agents.<name>].delegates. Explicit delegate-target allowlist for this agent (bounded delegation). String entries are bounded targets sharing the caller's budget. Requires the caller's risk profile to set delegationPolicy.mode = \"allow\"."
+          },
+          "identity": {
+            "type": "object",
+            "additionalProperties": false,
+            "description": "Per-agent identity ([agents.ALIAS.identity]). IdentityConfig hangs off AliasedAgentConfig; there is no root identity table.",
+            "properties": {
+              "format": {
+                "type": "string",
+                "enum": [
+                  "openclaw",
+                  "aieos"
+                ],
+                "default": "openclaw"
+              },
+              "aieosPath": {
+                "type": "string"
+              },
+              "aieosInline": {
+                "type": "string"
+              }
+            }
           }
         },
         "additionalProperties": false

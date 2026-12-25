@@ -96,8 +96,9 @@ config:
   # Examples: anthropic/claude-sonnet-4-20250514, openai/gpt-4o, google/gemini-2.0-flash
   model: ""
 
-  # LLM temperature (0.0 – 1.0)
-  temperature: 0.7
+  # Config-file schema generation stamped into the generated TOML. Keep it at the level
+  # the pinned image's loader speaks.
+  schemaVersion: 3
 
   # ── Gateway settings ────────────────────────────────────────
   # Allow binding to non-localhost (required for Kubernetes pod networking)
@@ -215,14 +216,9 @@ config:
     enabled: false
     entityId: default
 
-  # ── Identity ────────────────────────────────────────────────
-  identity:
-    # "openclaw" (default, markdown files) or "aieos" (JSON)
-    format: openclaw
-    # Path to AIEOS JSON file (relative to workspace)
-    aieosPath: ""
-    # Inline AIEOS JSON
-    aieosInline: ""
+  # Identity is per agent now: [agents.ALIAS.identity] inside the agents block. There is no
+  # root identity table on the running build (it drops one on every CLI turn), so the chart
+  # no longer offers one.
 
   # ── Observability ───────────────────────────────────────────
   observability:
@@ -230,11 +226,12 @@ config:
     backend: none
     otelEndpoint: ""
     otelServiceName: ""
-    # Runtime trace storage mode: "none" | "rolling" | "full"
-    # Traces contain model output text — keep disabled on shared hosts.
-    runtimeTraceMode: none
-    runtimeTracePath: "state/runtime-trace.jsonl"
-    runtimeTraceMaxEntries: 200
+    # Log persistence mode: "none" | "rolling" | "full". Declared successor of the retired
+    # runtime_trace_mode trio; rolling matches what the binary has always defaulted to, and
+    # traces contain model output text, so shared hosts may want "none".
+    logPersistence: rolling
+    logPersistencePath: "state/runtime-trace.jsonl"
+    logPersistenceMaxEntries: 200
 
   # ── Provider models (V3 named providers) ─────────────────────
   # The configmap template renders this as [providers.models.custom.ollama].
@@ -247,33 +244,27 @@ config:
       model: ""
       # API key (Ollama needs none; set to "ollama" to suppress diagnostics).
       api_key: ""
-      # Ollama tuning knobs — map to num_ctx / num_predict in
-      # [providers.models.custom.ollama].
+      # Slot keys on CustomModelProviderConfig. The num_ctx / num_predict pair this
+      # template used to stamp here belongs to the builtin OllamaModelProviderConfig only;
+      # a custom alias declares context_window and max_tokens instead (measured 2026-12-25
+      # at stimulus01: the router 404s providers.models.custom.ollama.num_ctx and num_predict,
+      # while OllamaModelProviderConfig does declare them).
       #
-      # numPredict (num_predict, max output tokens): must be large enough for the
-      # model to finish reasoning before producing content. The zeroclaw framework
-      # default (OLLAMA_DEFAULT_NUM_PREDICT) is too small for chain-of-thought /
-      # reasoning models (e.g. gemma4:26b-32k): the budget exhausts during the
-      # reasoning phase, emitting finish_reason:length with empty or degenerate
-      # (repeated) replies on every agent call. 8192 gives thinking + answer room.
+      # maxTokens (max output tokens): must be large enough for the model to finish reasoning
+      # before producing content. The framework default is too small for chain-of-thought
+      # models (e.g. gemma4:26b-32k): the budget exhausts during the reasoning phase, emitting
+      # finish_reason:length with empty or degenerate replies. 8192 gives thinking plus answer
+      # room.
       #
-      # numCtx (num_ctx, context window): raised above the framework default
-      # (OLLAMA_DEFAULT_NUM_CTX=8192, ~32KB) because large tool results (e.g.
-      # prometheus queries return up to ~8KB each) push the per-agent session
-      # history past the default, dropping the tool-call protocol instructions and
-      # triggering the canned "internal tool-call format error" fallback after the
-      # first turn.
-      numCtx: 32768
-      numPredict: 8192
-      #
-      # contextWindow (framework context_window, in tokens): tells zeroclaw how
-      # much context the profile actually has for its own token accounting /
-      # prompt truncation. Must match numCtx (the Ollama num_ctx VRAM allocation)
-      # exactly — if it's larger than num_ctx, zeroclaw thinks it has more room
-      # than Ollama provides and truncation happens mid-generation. The framework
-      # defaults to 32000 when unset (which emits a "no context_window set"
-      # diagnostics warning).
+      # contextWindow (context window in tokens): drives zeroclaw's own token accounting and
+      # prompt truncation. Keep it equal to the endpoint's real allocation; the framework
+      # defaults to 32000 when unset and warns about it.
+      maxTokens: 8192
       contextWindow: 32768
+      # nativeTools, timeoutSecs and temperature carry no chart default on purpose: native_tools
+      # is emitted only when an overlay states it (unset means text protocol, and a chained
+      # fallback leg must not inherit that choice), and an omitted timeout_secs is unbounded
+      # at the binary, so any chained alias states one.
 
   # ── Agent (single-agent fallback) ───────────────────────────
   agent:
@@ -330,7 +321,10 @@ config:
 
     discord:
       enabled: false
-      guildId: ""
+      # Guild IDs to restrict the bot to (plural on DiscordConfig; empty means every guild
+      # the bot is invited to). The singular spelling the chart used to emit was never in the
+      # schema, so a guild-scoped binding gated nothing.
+      guildIds: []
       allowedUsers: []
       listenToBots: false
 
