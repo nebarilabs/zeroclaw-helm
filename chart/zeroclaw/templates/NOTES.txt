@@ -56,7 +56,7 @@ ZeroClaw is running in {{ .Values.config.mode | upper }} mode.
    - Telegram (allowed: {{ join ", " .Values.config.channels.telegram.allowedUsers | default "none" }})
    {{- end }}
    {{- if .Values.config.channels.discord.enabled }}
-   - Discord{{ if .Values.config.channels.discord.guildId }} (guild: {{ .Values.config.channels.discord.guildId }}){{ end }}
+   - Discord{{ if .Values.config.channels.discord.guildIds }} (guilds: {{ join ", " .Values.config.channels.discord.guildIds }}){{ end }}
    {{- end }}
    {{- if .Values.config.channels.slack.enabled }}
    - Slack{{ if .Values.config.channels.slack.channelId }} (channel: {{ .Values.config.channels.slack.channelId }}){{ end }}

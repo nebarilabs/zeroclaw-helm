@@ -67,7 +67,7 @@ helm uninstall zeroclaw
 | `config.mode`            | string | `gateway`                          | `gateway` (webhook only) or `daemon` (full) |
 | `config.provider`        | string | `openrouter`                       | LLM provider                                |
 | `config.model`           | string | `""`                               | Model override (empty = provider default)   |
-| `config.temperature`     | float  | `0.7`                              | LLM temperature                             |
+| `config.schemaVersion`   | int    | `3`                                | Config-file schema generation               |
 | `config.allowPublicBind` | bool   | `true`                             | Allow non-localhost bind                    |
 | `config.requirePairing`  | bool   | `false`                            | Require pairing code                        |
 
@@ -120,7 +120,7 @@ helm uninstall zeroclaw
 | `config.channels.telegram.enabled`        | bool   | `false` | Enable Telegram channel        |
 | `config.channels.telegram.allowedUsers`   | list   | `[]`    | Telegram usernames or user IDs |
 | `config.channels.discord.enabled`         | bool   | `false` | Enable Discord channel         |
-| `config.channels.discord.guildId`         | string | `""`    | Discord guild ID filter        |
+| `config.channels.discord.guildIds`        | list   | `[]`    | Guild ID filter (plural)       |
 | `config.channels.discord.allowedUsers`    | list   | `[]`    | Discord user IDs               |
 | `config.channels.discord.listenToBots`    | bool   | `false` | Listen to bot messages         |
 | `config.channels.slack.enabled`           | bool   | `false` | Enable Slack channel           |
@@ -297,7 +297,7 @@ config:
       allowedUsers: ["alice", "bob"]
     discord:
       enabled: true
-      guildId: "123456789"
+      guildIds: ["123456789"]
       allowedUsers: ["111222333"]
     slack:
       enabled: true
@@ -380,3 +380,35 @@ You can also run:
 ```bash
 helm test zeroclaw
 ```
+
+## Verifying the emitted config surface
+
+ZeroClaw's loader accepts keys it does not know: an unknown table is salvaged to defaults and
+an unknown leaf is dropped, so a template can ship a dead key while the HelmRelease reads Healthy
+and every other stage stays green. Nothing in the Helm pipeline sees inside the TOML string. The
+chart therefore has to be graded against the *binary*, not against docs.
+
+The fleet that consumes this chart keeps two tools for that:
+
+- a dump helper that asks the running build for its own schema (`OPTIONS /api/config/prop?path=`
+  on the gateway, which answers 200 with the fragment and 404 when the path is not declared), and
+- a guard that renders this chart plus the fleet's overlays and grades every emitted leaf against
+  that record, refusing a finding that no review row explains.
+
+Two rules this section encodes, both measured on the 0.9.0-era build (commit 6c78ba5) at stimulus01:
+
+- **Grade leaves only.** That reader 404s every container: `web_search` 404s while
+  `web_search.search_provider` answers 200. A container is not a key.
+- **Map children are instance-aware.** `providers.models.custom.ollama.max_tokens` resolves because
+  the running config has that alias; a brand-new alias answers 404 until the pods carry it. A 404
+  on a child nobody has deployed yet is not a dead key, and treating it as one makes a bump look
+  broken before it is.
+
+Retired here, each verified absent from the running build's schema rather than remembered:
+the root `default_provider` / `default_model` / `default_temperature`, the top-level `[identity]`
+table (identity is per agent now), the `observability.runtime_trace_*` trio (the declared family is
+`log_persistence*`), `channels.discord.default.guild_id` (plural `guild_ids`), and the `num_ctx` /
+`num_predict` pair stamped into a custom provider slot (that pair belongs to the builtin Ollama
+slot; a custom alias declares `context_window` and `max_tokens`). IRC is NOT retired: `IrcConfig`
+declares exactly the keys this template emits, so an earlier claim that IRC had moved to plugins
+was wrong for this build and the block stays.
