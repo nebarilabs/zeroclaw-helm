@@ -99,6 +99,17 @@ jobs:
           [ "$(echo "$out" | grep -cxF 'channels = ["discord.default"]')" -eq 2 ] \
             || { echo "FAIL: default + worker-unspecified must inherit discord.default"; exit 1; }
 
+      - name: Assert the emitted config surface
+        if: steps.list-changed.outputs.changed == 'true'
+        run: |
+          # ZeroClaw loads unknown keys silently, so a dead template key ships Healthy. These
+          # assertions pin the surface this release settled against the running build's own
+          # schema (measured 2026-12-25 at stimulus01, build zeroclaw 0.9.0 commit 6c78ba5).
+          helm template zeroclaw chart/zeroclaw \
+            | python3 scripts/assert-config-surface.py defaults
+          helm template zeroclaw chart/zeroclaw -f /tmp/agent-channels.yaml \
+            | python3 scripts/assert-config-surface.py agent-fixture
+
       - name: Install kubeconform
         if: steps.list-changed.outputs.changed == 'true'
         run: |
@@ -115,19 +126,6 @@ jobs:
               -schema-location default \
               -schema-location 'https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json' \
               -ignore-missing-schemas
-
-      - name: Assert the emitted config surface
-        if: steps.list-changed.outputs.changed == 'true'
-        run: |
-          # ZeroClaw loads unknown keys silently, so a dead template key ships Healthy. These
-          # assertions pin the surface this release settled against the running build's own
-          # schema (measured 2026-12-25 at stimulus01, build zeroclaw 0.9.0 commit 6c78ba5).
-          helm template zeroclaw chart/zeroclaw \
-            | yq 'select(.kind=="ConfigMap") | .data."config.toml"' -r \
-            | python3 scripts/assert-config-surface.py defaults
-          helm template zeroclaw chart/zeroclaw -f /tmp/agent-channels.yaml \
-            | yq 'select(.kind=="ConfigMap") | .data."config.toml"' -r \
-            | python3 scripts/assert-config-surface.py agent-fixture
 
       - name: Create kind cluster
         if: steps.list-changed.outputs.changed == 'true'
