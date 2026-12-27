@@ -2,6 +2,29 @@ apiVersion: v1
 entries:
   zeroclaw:
   - apiVersion: v2
+    appVersion: v0.9.1
+    created: "2026-12-27T22:02:14.559330548Z"
+    description: Helm chart for deploying ZeroClaw on Kubernetes
+    digest: 523571d3b00843600fc20563e79ffa6e6e829f85087ca5bab8985a1557256cc0
+    home: https://github.com/niklasfrick/zeroclaw-helm
+    icon: https://raw.githubusercontent.com/zeroclaw-labs/zeroclaw/main/zeroclaw.png
+    keywords:
+    - zeroclaw
+    - llm
+    - ai
+    - chatbot
+    maintainers:
+    - name: niklasfrick
+      url: https://github.com/niklasfrick
+    name: zeroclaw
+    sources:
+    - https://github.com/niklasfrick/zeroclaw-helm
+    - https://github.com/zeroclaw-labs/zeroclaw
+    type: application
+    urls:
+    - https://github.com/nebarilabs/zeroclaw-helm/releases/download/zeroclaw-0.13.0/zeroclaw-0.13.0.tgz
+    version: 0.13.0
+  - apiVersion: v2
     appVersion: v0.8.6
     created: "2026-12-25T11:27:34.520046501Z"
     description: Helm chart for deploying ZeroClaw on Kubernetes
@@ -1259,4 +1282,4 @@ entries:
     urls:
     - https://github.com/niklasfrick/zeroclaw-helm/releases/download/zeroclaw-0.0.1/zeroclaw-0.0.1.tgz
     version: 0.0.1
-generated: "2026-12-25T11:27:34.520181792Z"
+generated: "2026-12-27T22:02:14.559475626Z"
