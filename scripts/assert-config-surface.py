@@ -63,6 +63,11 @@ def leaves(node, prefix=""):
 
 # Retired spellings: each was measured absent from the running build's schema, and each was
 # loaded silently, so keeping any of them is a lever that does nothing behind a Healthy HR.
+# At the 0.9.x line several of these stop being silent: the loader refuses some shapes at
+# load (an unknown [web_search] search_provider fails validation, upstream #13137;
+# runtime_profiles.<p>.eval.enabled = true is refused, #13113; the gemini_cli provider
+# prevents startup, #12676), so a retired spelling here is a crash loop, not a no-op -
+# which is why this assertion runs BEFORE the networked stages and before an image hop.
 RETIRED = [
     "default_provider",
     "default_temperature",

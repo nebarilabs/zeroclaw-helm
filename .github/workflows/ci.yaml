@@ -110,6 +110,56 @@ jobs:
           helm template zeroclaw chart/zeroclaw -f /tmp/agent-channels.yaml \
             | python3 scripts/assert-config-surface.py agent-fixture
 
+      - name: Assert the 0.9.x levers are gated, not defaulted
+        if: steps.list-changed.outputs.changed == 'true'
+        run: |
+          # A 0.9.x lever with a CHART default silently re-pins behaviour on every overlay
+          # that never asked for it, so the regression is two-sided: unset must render nothing
+          # (the binary's own default keeps working), set must render the dotted spelling
+          # upstream ships. Spelling here is upstream v0.9.1 prose (upstream #11931, #13174,
+          # #10210, #13151/#13203); k8s-apps' scripts/dump-zeroclaw-schema.sh grades it against
+          # the RUNNING build at a site before any overlay sets one.
+          cat > /tmp/v091-levers.yaml <<'EOF'
+          config:
+            mode: daemon
+            gateway:
+              pairRateLimitPerMinute: 10
+              webhookRateLimitPerMinute: 60
+              idempotencyTtlSecs: 300
+              longRunningRequestTimeoutSecs: 900
+              sessionTitles: false
+            browser:
+              enabled: true
+              automationEnabled: true
+              allowedDomains: []
+              backend: agent_browser
+              nativeHeadless: true
+              nativeWebdriverUrl: "http://127.0.0.1:9515"
+              timeoutSecs: 120
+          runtime_profiles:
+            named-list:
+              maxHistoryMessages: 8
+              builtinSkills: [zeroclaw]
+            named-flag:
+              maxHistoryMessages: 4
+              builtinSkills: false
+          EOF
+          set=$(helm template zeroclaw chart/zeroclaw -f /tmp/v091-levers.yaml)
+          unset=$(helm template zeroclaw chart/zeroclaw)
+          echo "$set" | python3 scripts/assert-config-surface.py lever-fixture || exit 1
+          for key in long_running_request_timeout_secs session_titles timeout_secs builtin_skills; do
+            printf '%s\n' "$set" | grep -qE "^[[:space:]]*${key} = " \
+              || { echo "FAIL: setting ${key} rendered nothing - the lever is unreachable"; exit 1; }
+            printf '%s\n' "$unset" | grep -qE "^[[:space:]]*${key} = " \
+              && { echo "FAIL: ${key} renders on defaults - the chart grew a default"; exit 1; }
+          done
+          # builtin_skills accepts a skill list or a flag; both must land as valid TOML,
+          # because an unquoted identifier in a list is a malformed document, not a dead key.
+          printf '%s\n' "$set" | grep -qE '^ *builtin_skills = \["zeroclaw"\]' \
+            || { echo "FAIL: builtin_skills list form must render quoted strings"; exit 1; }
+          printf '%s\n' "$set" | grep -qE '^ *builtin_skills = false$' \
+            || { echo "FAIL: builtin_skills boolean form must render false"; exit 1; }
+
       - name: Install kubeconform
         if: steps.list-changed.outputs.changed == 'true'
         run: |
