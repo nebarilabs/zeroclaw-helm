@@ -466,6 +466,21 @@
               "minimum": 0,
               "default": 300,
               "description": "TTL in seconds for idempotency keys."
+            },
+            "longRunningRequestTimeoutSecs": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "minimum": 1,
+              "description": "Budget for non-streaming POST /webhook turns (rendered as [gateway].long_running_request_timeout_secs; the binary defaults to 600). Unset keeps that default - no chart default, so an overlay that does not ask is unaffected."
+            },
+            "sessionTitles": {
+              "type": [
+                "boolean",
+                "null"
+              ],
+              "description": "Generated dashboard conversation titles (rendered as [gateway].session_titles). Set false to stop the per-thread title turns, which on a local inference lane are real model work; unset leaves the binary default."
             }
           },
           "additionalProperties": false
@@ -803,6 +818,14 @@
               "type": "string",
               "default": "http://127.0.0.1:9515",
               "description": "WebDriver URL for native browser."
+            },
+            "timeoutSecs": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "minimum": 1,
+              "description": "Per-action timeout for browser actions (rendered as [browser].timeout_secs; upstream #10210 defaults it to 60). Unset keeps that default. Measured caveat: the multi-arch -debian base this fleet layers does not compile browser-native, so raising this changes nothing until the build carries the feature."
             }
           },
           "additionalProperties": false
@@ -970,6 +993,17 @@
               },
               "default": [],
               "description": "Skill bundle aliases to load at runtime. Skills must be in <bundle>/<name>/SKILL.md under the shared skills directory."
+            },
+            "builtinSkills": {
+              "type": [
+                "array",
+                "boolean",
+                "null"
+              ],
+              "items": {
+                "type": "string"
+              },
+              "description": "Built-in skills for the default runtime profile (rendered as [runtime_profiles.default].builtin_skills). Unset leaves the 0.9.x default, which is OFF."
             }
           },
           "additionalProperties": false
@@ -1546,6 +1580,17 @@
             "type": "integer",
             "description": "Rendered as [runtime_profiles.<name>].max_delegation_depth. Maximum depth of delegation chains started under this runtime profile. Default in the binary is 3.",
             "default": 3
+          },
+          "builtinSkills": {
+            "type": [
+              "array",
+              "boolean",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "Rendered as [runtime_profiles.<name>].builtin_skills: a list of built-in skill names, or a boolean. 0.9.x ships this OFF unless set (upstream #13151/#13203), so restoring the docs skill an older build gave by default means naming it here."
           }
         },
         "additionalProperties": false

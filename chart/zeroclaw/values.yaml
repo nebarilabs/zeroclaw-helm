@@ -97,8 +97,13 @@ config:
   model: ""
 
   # Config-file schema generation stamped into the generated TOML. Keep it at the level
-  # the pinned image's loader speaks.
-  schemaVersion: 3
+  # the pinned image's loader speaks. The 0.9.x line loads schema 4: measured 2026-12-25
+  # at stimulus01, a build zeroclaw 0.9.0 (commit 6c78ba5) migrated a schema-3 file to 4
+  # on every boot and the delta was inert, so stamping 4 here costs nothing on the binary
+  # we run today - and leaving 3 in the default keeps the shipped file one migration
+  # behind forever, which is what turns a retired spelling into a crash loop once the
+  # loader refuses instead of salvaging.
+  schemaVersion: 4
 
   # ── Gateway settings ────────────────────────────────────────
   # Allow binding to non-localhost (required for Kubernetes pod networking)
@@ -113,6 +118,14 @@ config:
     pairRateLimitPerMinute: 10
     webhookRateLimitPerMinute: 60
     idempotencyTtlSecs: 300
+    # Unset by design: the binary's own default keeps working, and a chart default would
+    # silently re-pin behaviour on every overlay. Set them per cluster only once the site
+    # dump (scripts/dump-zeroclaw-schema.sh in k8s-apps) has graded the spelling against
+    # the running build. long_running_request_timeout_secs budgets non-streaming POST /webhook
+    # turns (binary default 600); session_titles = false turns off generated conversation
+    # titles, which on a local lane costs a model turn per dashboard thread.
+    #   longRunningRequestTimeoutSecs: 900
+    #   sessionTitles: false
 
   # ── Memory ──────────────────────────────────────────────────
   memory:
@@ -210,6 +223,12 @@ config:
     backend: agent_browser
     nativeHeadless: true
     nativeWebdriverUrl: "http://127.0.0.1:9515"
+    # Unset by design (see the gateway note): browser actions time out at 60 s unless an
+    # overlay raises it (upstream #10210). NOTE the measured fact beside it - the multi-arch
+    # `-debian` base this fleet layers does NOT compile browser-native, so the native path
+    # below is declared-but-not-built; raising timeout_secs changes nothing until the build
+    # carries the feature. See okf/concepts/agent-patterns.md before chasing it.
+    #   timeoutSecs: 120
 
   # ── Composio ────────────────────────────────────────────────
   composio:
@@ -456,6 +475,13 @@ risk_profiles: {}
 
 # ── Runtime Profiles (V3 named profiles) ─────────────────────
 # When defined, overrides the single default from config.agent.*.
+# 0.9.x added builtin_skills per profile: OFF unless set (upstream #13151/#13203), so an
+# agent that used to get the built-in `zeroclaw` docs skill by default loses it on the hop.
+# Accepts a list of skill names or a boolean; unset keeps the binary's default, which IS
+# off - so restoring the old behaviour means naming it explicitly here.
+#   sre-senior:
+#     maxHistoryMessages: 8
+#     builtinSkills: [zeroclaw]
 runtime_profiles: {}
 # Example:
 #   default:
