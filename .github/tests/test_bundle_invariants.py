@@ -243,13 +243,14 @@ def test_bundle_root_index_only_carries_okf_version(profile_types):
 
 # -------------------------------------------------------- trust metadata
 
-# OKF v0.2 SPEC S7 actor convention: `<producer>/<version>` | `human:<id>` |
-# `process:<id>`. A bare name like `opencode` is outside the convention and
-# okflint only warns on it (S206), which is exactly how the fleet drifted
-# (org-knowledge#63) — so it must be hard-failed here.
+# OKF v0.3 SPEC §7 actor convention (generalized `<scheme>:<id>`; v0.2 S7
+# plus the `team:` scheme): `<producer>/<version>` | `human:<id>` |
+# `process:<id>` | `team:<id>`. A bare name like `opencode` is outside the
+# convention and okflint only warns on it (S206), which is exactly how the
+# fleet drifted (org-knowledge#63) — so it must be hard-failed here.
 ACTOR_RE = re.compile(
     r"^(?:[a-z0-9][a-z0-9._-]*/[A-Za-z0-9][A-Za-z0-9._-]*"
-    r"|(?:human|process):[a-z0-9][a-z0-9._-]*)$"
+    r"|(?:human|process|team):[a-z0-9][a-z0-9._-]*)$"
 )
 
 STATUS_ENUM = {"draft", "stable", "deprecated"}
